@@ -1,0 +1,275 @@
+#!/usr/bin/env -S qs -p
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Services.Mpris
+
+PanelWindow {
+    id: root
+    anchors { top: true; bottom: true; left: true; right: true }
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+    color: "#000000"
+
+    property date now: new Date()
+    property real shiftX: 0
+    property real shiftY: 0
+    property int shiftStep: 0
+    property bool nightMode: false
+
+    readonly property real cardHeight: Math.max(360, Math.min(root.height * 0.62, 520))
+    readonly property real mediaWidth: Math.max(520, Math.min(root.width * 0.50, 760))
+
+    readonly property color cCard: root.nightMode ? "#120405" : "#12141A"
+    readonly property color cCardInner: root.nightMode ? "#1C0608" : "#1A1E26"
+    readonly property color cBorder: root.nightMode ? "#330B0E" : "#232834"
+    readonly property color cPrimary: root.nightMode ? "#FF4D4D" : "#D0BCFF"
+    readonly property color cSecondary: root.nightMode ? "#B32424" : "#CCC2DC"
+    readonly property color cText: root.nightMode ? "#FF6B6B" : "#E6E1E5"
+    readonly property color cMuted: root.nightMode ? "#801A1A" : "#938F99"
+    readonly property color cAccent: root.nightMode ? "#FF2A2A" : "#F2B8B5"
+
+    function fmtSec(s) {
+        if (!s || s < 0 || isNaN(s)) return "0:00"
+        var m = Math.floor(s / 60), sec = Math.floor(s % 60)
+        return m + ":" + (sec < 10 ? "0" : "") + sec
+    }
+
+    Timer {
+        interval: 16; running: true; repeat: true
+        onTriggered: { root.now = new Date(); analogCanvas.requestPaint() }
+    }
+
+    Timer {
+        interval: 45000; running: true; repeat: true
+        onTriggered: {
+            root.shiftStep = (root.shiftStep + 1) % 16
+            var angle = (root.shiftStep / 16) * 2 * Math.PI
+            root.shiftX = Math.round(Math.cos(angle) * 22)
+            root.shiftY = Math.round(Math.sin(angle) * 14)
+        }
+    }
+
+    property var activePlayer: {
+        var list = Mpris.players.values
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].playbackState === MprisPlaybackState.Playing) return list[i]
+        }
+        return list.length > 0 ? list[0] : null
+    }
+
+    MouseArea { anchors.fill: parent; onClicked: Qt.quit() }
+    Shortcut { sequence: "Escape"; onActivated: Qt.quit() }
+    Shortcut { sequence: "Space"; onActivated: if (root.activePlayer) root.activePlayer.togglePlaying() }
+    Shortcut { sequence: "N"; onActivated: root.nightMode = !root.nightMode }
+
+    RowLayout {
+        anchors.centerIn: parent
+        anchors.horizontalCenterOffset: root.shiftX
+        anchors.verticalCenterOffset: root.shiftY
+        spacing: 36
+
+        Behavior on anchors.horizontalCenterOffset { NumberAnimation { duration: 1500; easing.type: Easing.InOutSine } }
+        Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 1500; easing.type: Easing.InOutSine } }
+
+        // CARD 1: Mechanical Tourbillon Clock
+        Rectangle {
+            Layout.preferredWidth: root.cardHeight; Layout.preferredHeight: root.cardHeight; radius: 64
+            color: root.cCard; border.color: root.cBorder; border.width: 1.5
+
+            Canvas {
+                id: analogCanvas
+                anchors.fill: parent; anchors.margins: 24
+
+                function drawGear(ctx, gx, gy, teeth, rOut, rIn, rot, fillCol) {
+                    ctx.save(); ctx.translate(gx, gy); ctx.rotate(rot); ctx.beginPath()
+                    var step = (2 * Math.PI) / teeth
+                    for (var i = 0; i < teeth; i++) {
+                        var a = i * step
+                        ctx.lineTo(Math.cos(a) * rIn, Math.sin(a) * rIn)
+                        ctx.lineTo(Math.cos(a + step * 0.2) * rOut, Math.sin(a + step * 0.2) * rOut)
+                        ctx.lineTo(Math.cos(a + step * 0.5) * rOut, Math.sin(a + step * 0.5) * rOut)
+                        ctx.lineTo(Math.cos(a + step * 0.7) * rIn, Math.sin(a + step * 0.7) * rIn)
+                    }
+                    ctx.closePath(); ctx.fillStyle = fillCol; ctx.fill(); ctx.restore()
+                }
+
+                onPaint: {
+                    var ctx = getContext("2d")
+                    var w = width, h = height, cx = w / 2, cy = h / 2, r = Math.min(cx, cy) - 4
+                    ctx.clearRect(0, 0, w, h)
+
+                    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI)
+                    ctx.fillStyle = root.nightMode ? "#0A0202" : "#0D0F14"; ctx.fill()
+                    ctx.lineWidth = 3; ctx.strokeStyle = root.cBorder; ctx.stroke()
+                    ctx.beginPath(); ctx.arc(cx, cy, r - 10, 0, 2 * Math.PI)
+                    ctx.fillStyle = root.nightMode ? "#140405" : "#171B24"; ctx.fill()
+
+                    var tx = cx, ty = cy + r * 0.42, tr = r * 0.27
+                    var tSec = root.now.getTime() / 1000.0
+                    ctx.save(); ctx.beginPath(); ctx.arc(tx, ty, tr, 0, 2 * Math.PI); ctx.clip()
+                    ctx.fillStyle = root.nightMode ? "#060101" : "#090B0E"; ctx.fillRect(tx - tr, ty - tr, tr * 2, tr * 2)
+
+                    drawGear(ctx, tx - tr * 0.55, ty - tr * 0.35, 14, tr * 0.52, tr * 0.40, -tSec * 1.4, root.nightMode ? "#7A1818" : "#B48EAD")
+                    drawGear(ctx, tx + tr * 0.45, ty - tr * 0.25, 12, tr * 0.42, tr * 0.32, tSec * 2.2, root.nightMode ? "#A32222" : "#D08770")
+
+                    var cageRot = tSec * 1.05
+                    var balOsc = Math.sin(tSec * 8 * Math.PI) * 1.45
+                    ctx.save(); ctx.translate(tx, ty); ctx.rotate(cageRot + balOsc)
+                    ctx.beginPath(); ctx.arc(0, 0, tr * 0.68, 0, 2 * Math.PI)
+                    ctx.strokeStyle = root.nightMode ? "#D93636" : "#EBCB8B"; ctx.lineWidth = 3.5; ctx.stroke()
+                    for (var s = 0; s < 3; s++) {
+                        var sa2 = s * (2 * Math.PI / 3)
+                        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(sa2) * tr * 0.68, Math.sin(sa2) * tr * 0.68)
+                        ctx.strokeStyle = root.nightMode ? "#D93636" : "#EBCB8B"; ctx.lineWidth = 2.2; ctx.stroke()
+                    }
+                    ctx.restore()
+
+                    ctx.beginPath(); ctx.moveTo(tx - tr, ty); ctx.lineTo(tx + tr, ty)
+                    ctx.strokeStyle = root.nightMode ? "#801A1A" : "#88C0D0"; ctx.lineWidth = 3; ctx.stroke()
+                    ctx.beginPath(); ctx.arc(tx, ty, 5, 0, 2 * Math.PI); ctx.fillStyle = root.nightMode ? "#FF1A1A" : "#BF616A"; ctx.fill()
+                    ctx.restore()
+
+                    ctx.beginPath(); ctx.arc(tx, ty, tr, 0, 2 * Math.PI)
+                    ctx.strokeStyle = root.cBorder; ctx.lineWidth = 2.5; ctx.stroke()
+
+                    for (var i = 0; i < 60; i++) {
+                        var a = (i * 6) * Math.PI / 180, isH = (i % 5 === 0), isQ = (i % 15 === 0)
+                        var r1 = r - (isQ ? 26 : (isH ? 20 : 14)), r2 = r - 11
+                        ctx.beginPath()
+                        ctx.moveTo(cx + r1 * Math.sin(a), cy - r1 * Math.cos(a))
+                        ctx.lineTo(cx + r2 * Math.sin(a), cy - r2 * Math.cos(a))
+                        ctx.strokeStyle = isQ ? root.cPrimary : (isH ? root.cText : root.cMuted)
+                        ctx.lineWidth = isQ ? 4.5 : (isH ? 2.8 : 1.3); ctx.lineCap = "round"; ctx.stroke()
+                    }
+
+                    var d = root.now, sec = d.getSeconds() + d.getMilliseconds() / 1000
+                    var min = d.getMinutes() + sec / 60, hr = (d.getHours() % 12) + min / 60
+                    var ha = (hr * 30) * Math.PI / 180
+                    ctx.beginPath(); ctx.moveTo(cx - (r * 0.12) * Math.sin(ha), cy + (r * 0.12) * Math.cos(ha))
+                    ctx.lineTo(cx + (r * 0.50) * Math.sin(ha), cy - (r * 0.50) * Math.cos(ha))
+                    ctx.strokeStyle = root.cText; ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.stroke()
+
+                    var ma = (min * 6) * Math.PI / 180
+                    ctx.beginPath(); ctx.moveTo(cx - (r * 0.15) * Math.sin(ma), cy + (r * 0.15) * Math.cos(ma))
+                    ctx.lineTo(cx + (r * 0.74) * Math.sin(ma), cy - (r * 0.74) * Math.cos(ma))
+                    ctx.strokeStyle = root.cPrimary; ctx.lineWidth = 5.5; ctx.lineCap = "round"; ctx.stroke()
+
+                    var sa = (sec * 6) * Math.PI / 180
+                    ctx.beginPath(); ctx.moveTo(cx - (r * 0.22) * Math.sin(sa), cy + (r * 0.22) * Math.cos(sa))
+                    ctx.lineTo(cx + (r * 0.82) * Math.sin(sa), cy - (r * 0.82) * Math.cos(sa))
+                    ctx.strokeStyle = root.cAccent; ctx.lineWidth = 2.5; ctx.lineCap = "round"; ctx.stroke()
+
+                    ctx.beginPath(); ctx.arc(cx, cy, 8, 0, 2 * Math.PI); ctx.fillStyle = root.cAccent; ctx.fill()
+                    ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, 2 * Math.PI); ctx.fillStyle = root.cCard; ctx.fill()
+                }
+            }
+        }
+        // CARD 2: Date & Now Playing Widget
+        Rectangle {
+            Layout.preferredWidth: root.mediaWidth; Layout.preferredHeight: root.cardHeight; radius: 64
+            color: root.cCard; border.color: root.cBorder; border.width: 1.5
+
+            Timer {
+                interval: 500; running: root.activePlayer !== null && root.activePlayer.playbackState === MprisPlaybackState.Playing; repeat: true
+                onTriggered: if (root.activePlayer) root.activePlayer.positionChanged()
+            }
+
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 38; spacing: 18
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: Qt.formatDate(root.now, "dddd, MMM dd").toUpperCase(); font.pixelSize: 20; font.weight: Font.DemiBold; font.letterSpacing: 2; color: root.cSecondary }
+                    Item { Layout.fillWidth: true }
+                    Text { text: Qt.formatTime(root.now, "hh:mm"); font.pixelSize: 24; font.weight: Font.Bold; color: root.cMuted }
+
+                    Rectangle {
+                        Layout.leftMargin: 14
+                        width: 44; height: 34; radius: 17
+                        color: root.nightMode ? "#3D0C11" : root.cCardInner
+                        border.color: root.cBorder; border.width: 1
+                        Text { anchors.centerIn: parent; text: root.nightMode ? "☾" : "☀"; font.pixelSize: 16; color: root.cPrimary }
+                        MouseArea { anchors.fill: parent; onClicked: function(m) { m.accepted = true; root.nightMode = !root.nightMode } }
+                    }
+                }
+
+                Rectangle { Layout.fillWidth: true; height: 1.5; color: root.cBorder }
+
+                RowLayout {
+                    Layout.fillWidth: true; Layout.fillHeight: true; spacing: 24
+
+                    Rectangle {
+                        Layout.preferredWidth: 148; Layout.preferredHeight: 148; radius: 30; color: root.cCardInner; clip: true
+                        Image { anchors.fill: parent; source: root.activePlayer && root.activePlayer.trackArtUrl ? root.activePlayer.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop; visible: status === Image.Ready }
+                        Rectangle { anchors.fill: parent; color: "#B80000"; opacity: 0.62; visible: root.nightMode }
+                        Text { anchors.centerIn: parent; text: "♫"; font.pixelSize: 48; color: root.cPrimary; visible: !root.activePlayer || !root.activePlayer.trackArtUrl }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 6
+                        Text { Layout.fillWidth: true; text: root.activePlayer && root.activePlayer.trackTitle ? root.activePlayer.trackTitle : "Nothing Playing"; font.pixelSize: 28; font.weight: Font.Bold; color: root.cText; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: root.activePlayer && root.activePlayer.trackArtist ? root.activePlayer.trackArtist : "Start Spotify, mpv, or browser audio"; font.pixelSize: 18; color: root.cMuted; elide: Text.ElideRight }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true; Layout.topMargin: 10; spacing: 6
+                            visible: root.activePlayer !== null && root.activePlayer.length > 0
+
+                            Rectangle {
+                                id: progTrack
+                                Layout.fillWidth: true; height: 8; radius: 4
+                                color: root.cCardInner
+
+                                Rectangle {
+                                    height: parent.height; radius: 4
+                                    color: root.cPrimary
+                                    width: root.activePlayer && root.activePlayer.length > 0
+                                           ? Math.max(8, Math.min(parent.width, parent.width * (root.activePlayer.position / root.activePlayer.length)))
+                                           : 0
+                                    Behavior on width { NumberAnimation { duration: 250 } }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: function(m) {
+                                        m.accepted = true
+                                        if (root.activePlayer && root.activePlayer.canSeek && root.activePlayer.length > 0) {
+                                            root.activePlayer.position = (m.x / progTrack.width) * root.activePlayer.length
+                                        }
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { text: root.fmtSec(root.activePlayer ? root.activePlayer.position : 0); font.pixelSize: 13; color: root.cMuted }
+                                Item { Layout.fillWidth: true }
+                                Text { text: root.fmtSec(root.activePlayer ? root.activePlayer.length : 0); font.pixelSize: 13; color: root.cMuted }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.topMargin: 10; spacing: 16; visible: root.activePlayer !== null
+                            Rectangle {
+                                width: 52; height: 52; radius: 26; color: root.cCardInner
+                                Text { anchors.centerIn: parent; text: "⏮"; color: root.cText; font.pixelSize: 18 }
+                                MouseArea { anchors.fill: parent; onClicked: function(m) { m.accepted = true; root.activePlayer.previous() } }
+                            }
+                            Rectangle {
+                                width: 72; height: 52; radius: 26; color: root.cPrimary
+                                Text { anchors.centerIn: parent; text: root.activePlayer && root.activePlayer.playbackState === MprisPlaybackState.Playing ? "⏸" : "▶"; color: root.cCard; font.pixelSize: 20; font.weight: Font.Bold }
+                                MouseArea { anchors.fill: parent; onClicked: function(m) { m.accepted = true; root.activePlayer.togglePlaying() } }
+                            }
+                            Rectangle {
+                                width: 52; height: 52; radius: 26; color: root.cCardInner
+                                Text { anchors.centerIn: parent; text: "⏭"; color: root.cText; font.pixelSize: 18 }
+                                MouseArea { anchors.fill: parent; onClicked: function(m) { m.accepted = true; root.activePlayer.next() } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
