@@ -23,3 +23,8 @@ sudo install -Dm755 standby /usr/local/bin/standby
 - **`N`** — Toggle Night Mode (red low-light tint)
 - **`Space`** — Play / Pause media
 - **`Esc` / Click background** — Exit StandBy
+
+## One-Line Install
+```bash
+mkdir -p ~/.local/bin && curl -fsSL "https://github.com" -o ~/.local/bin/standby && chmod +x ~/.local/bin/standby
+```
